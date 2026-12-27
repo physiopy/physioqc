@@ -3,6 +3,7 @@ import os
 import pandas as pd
 
 from ..metrics.multimodal import peak_amplitude, peak_detection, peak_distance
+from ..metrics.utils import has_peaks
 
 
 def generate_figures(figures, data, outdir):
@@ -53,34 +54,35 @@ def generate_figures(figures, data, outdir):
 
 def run_metrics(metrics_dict, data):
     """
-    Goes through the list of metrics and calls them
+    Compute signal metrics, sharing detected peaks across peak-based metrics.
 
     Parameters
     ----------
-    metrics : dictionary
-        A dictionary that maps the physiological signal instance
-        to the function that needs to be called on it.
-    data : np.array or peakdet Physio object
-        Physiological data
+    metrics_dict : dict
+        Map each signal extractor to the metrics to compute on its output.
+    data : np.ndarray or peakdet Physio object
+        Peak amplitude and distance require a Physio object with a sampling rate.
 
     Returns
     -------
-    Dataframe :obj:`panda.dataframe`
+    pandas.DataFrame
         A dataframe containing the value of each metric
     """
     metrics_df = pd.DataFrame()
     name_list = []
     value_list = []
-    for m in metrics_dict.items():
-        # Extract the physiological signal instance (signal, peak amplitude ...)
-        # TO IMPLEMENT : if the function m is peak_amplitude or peak_distance, you should first
-        # run peak_detection and then pass the output of peak_detection to the latter.
-        result = m[0](data)
-        for fct in m[1]:
-            # Run each metric on the physiological signal instance
-            value_list.append(fct(result))
-            # Save metric name and value
-            name_list.append(m[0].__name__ + "_" + fct.__name__)
+    peak_data = None
+    for extractor, metrics in metrics_dict.items():
+        if extractor in (peak_amplitude, peak_distance):
+            if peak_data is None:
+                peak_data = data if has_peaks(data) else peak_detection(data)
+            result = extractor(peak_data)
+        else:
+            result = extractor(data)
+
+        for metric in metrics:
+            value_list.append(metric(result))
+            name_list.append(extractor.__name__ + "_" + metric.__name__)
 
         metrics_df = pd.DataFrame(
             list(zip(name_list, value_list)), columns=["Metric", "Value"]
